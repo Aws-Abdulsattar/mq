@@ -3175,13 +3175,13 @@ fn add_impl(ident: &Ident, _: &RuntimeValue, mut args: Args, _: &SharedEnv) -> R
 fn sub_impl(ident: &Ident, _: &RuntimeValue, mut args: Args, _: &SharedEnv) -> Result<RuntimeValue, Error> {
     match args.as_mut_slice() {
         [RuntimeValue::Number(n1), RuntimeValue::Number(n2)] => Ok((*n1 - *n2).into()),
-        [a, b] => match (convert::to_number(a)?, convert::to_number(b)?) {
-            (RuntimeValue::Number(n1), RuntimeValue::Number(n2)) => Ok((n1 - n2).into()),
-            _ => Err(Error::InvalidTypes(
-                ident.to_string(),
-                vec![std::mem::take(a), std::mem::take(b)],
-            )),
-        },
+        [RuntimeValue::Number(n), RuntimeValue::None] => Ok((*n).into()),
+        [RuntimeValue::None, RuntimeValue::Number(n)] => Ok((-*n).into()),
+        [RuntimeValue::None, RuntimeValue::None] => Ok(RuntimeValue::NONE),
+        [a, b] => Err(Error::InvalidTypes(
+            ident.to_string(),
+            vec![std::mem::take(a), std::mem::take(b)],
+        )),
         _ => Err(invalid_arity(ident, 2, args.len())),
     }
 }
@@ -3196,15 +3196,11 @@ fn div_impl(ident: &Ident, _: &RuntimeValue, mut args: Args, _: &SharedEnv) -> R
                 Ok((*n1 / *n2).into())
             }
         }
-        [a, b] => match (convert::to_number(a)?, convert::to_number(b)?) {
-            (RuntimeValue::Number(_), RuntimeValue::Number(n2)) if n2.is_zero() => Err(Error::ZeroDivision),
-            (RuntimeValue::Number(n1), RuntimeValue::Number(n2)) => Ok((n1 / n2).into()),
-            (RuntimeValue::None, _) | (_, RuntimeValue::None) => Ok(RuntimeValue::NONE),
-            _ => Err(Error::InvalidTypes(
-                ident.to_string(),
-                vec![std::mem::take(a), std::mem::take(b)],
-            )),
-        },
+        [RuntimeValue::None, _] | [_, RuntimeValue::None] => Ok(RuntimeValue::NONE),
+        [a, b] => Err(Error::InvalidTypes(
+            ident.to_string(),
+            vec![std::mem::take(a), std::mem::take(b)],
+        )),
         _ => Err(invalid_arity(ident, 2, args.len())),
     }
 }
@@ -3213,6 +3209,7 @@ fn div_impl(ident: &Ident, _: &RuntimeValue, mut args: Args, _: &SharedEnv) -> R
 fn mul_impl(ident: &Ident, _: &RuntimeValue, mut args: Args, _: &SharedEnv) -> Result<RuntimeValue, Error> {
     match args.as_mut_slice() {
         [RuntimeValue::Number(n1), RuntimeValue::Number(n2)] => Ok((*n1 * *n2).into()),
+        [RuntimeValue::None, _] | [_, RuntimeValue::None] => Ok(RuntimeValue::NONE),
         [v, RuntimeValue::Number(n)] | [RuntimeValue::Number(n), v] => {
             if n.is_int() && n.value() >= 0.0 {
                 repeat(v, n.value() as usize)
@@ -3223,11 +3220,10 @@ fn mul_impl(ident: &Ident, _: &RuntimeValue, mut args: Args, _: &SharedEnv) -> R
                 ))
             }
         }
-        [a, b] => match (convert::to_number(a)?, convert::to_number(b)?) {
-            (RuntimeValue::Number(n1), RuntimeValue::Number(n2)) => Ok((n1 * n2).into()),
-            (RuntimeValue::None, _) | (_, RuntimeValue::None) => Ok(RuntimeValue::NONE),
-            _ => Ok(RuntimeValue::Number(0.into())),
-        },
+        [a, b] => Err(Error::InvalidTypes(
+            ident.to_string(),
+            vec![std::mem::take(a), std::mem::take(b)],
+        )),
         _ => Err(invalid_arity(ident, 2, args.len())),
     }
 }
@@ -3242,14 +3238,11 @@ fn mod_impl(ident: &Ident, _: &RuntimeValue, mut args: Args, _: &SharedEnv) -> R
                 Ok((*n1 % *n2).into())
             }
         }
-        [a, b] => match (convert::to_number(a)?, convert::to_number(b)?) {
-            (RuntimeValue::Number(_), RuntimeValue::Number(n2)) if n2.is_zero() => Err(Error::ZeroDivision),
-            (RuntimeValue::Number(n1), RuntimeValue::Number(n2)) => Ok((n1 % n2).into()),
-            _ => Err(Error::InvalidTypes(
-                ident.to_string(),
-                vec![std::mem::take(a), std::mem::take(b)],
-            )),
-        },
+        [RuntimeValue::None, _] | [_, RuntimeValue::None] => Ok(RuntimeValue::NONE),
+        [a, b] => Err(Error::InvalidTypes(
+            ident.to_string(),
+            vec![std::mem::take(a), std::mem::take(b)],
+        )),
         _ => Err(invalid_arity(ident, 2, args.len())),
     }
 }
@@ -7449,7 +7442,6 @@ fn repeat(value: &mut RuntimeValue, n: usize) -> Result<RuntimeValue, Error> {
             }
             Ok(RuntimeValue::Bytes(repeated.into()))
         }
-        RuntimeValue::None => Ok(RuntimeValue::NONE),
         _ => Err(Error::InvalidTypes(
             constants::builtins::MUL.to_string(),
             vec![std::mem::take(value), RuntimeValue::Number(n.into())],
